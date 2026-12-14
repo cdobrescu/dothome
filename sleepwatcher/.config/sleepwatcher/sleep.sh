@@ -6,14 +6,16 @@ set -u
 PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export PATH
 
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/sleepwatcher"
-mkdir -p "$STATE_DIR"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sleepwatcher"
+HOOKS_DIR="$CONFIG_DIR/sleep.d"
 
-CONNECTED_FILE="$STATE_DIR/connected-devices.txt"
+[[ -d "$HOOKS_DIR" ]] || exit 0
 
-# Save connected devices (never let a blueutil hiccup abort the script,
-# otherwise Bluetooth would not be disabled)
-{ blueutil --connected 2>/dev/null || true; } | cut -d, -f1 | cut -d' ' -f2 > "$CONNECTED_FILE"
+# Run each hook in lexical order (00-, 01-, 02-, ...), one after another.
+status=0
+for hook in "$HOOKS_DIR"/*; do
+    [[ -f "$hook" && -x "$hook" ]] || continue
+    "$hook" || status=1
+done
 
-# Disable Bluetooth
-blueutil --power 0
+exit "$status"

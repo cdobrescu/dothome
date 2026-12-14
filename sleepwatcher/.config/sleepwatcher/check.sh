@@ -22,6 +22,16 @@ ok() { echo "PASS: $1"; }
 
 [[ -x "$WAKE_SCRIPT" ]] || fail "Missing executable wake script: $WAKE_SCRIPT"
 
+for dir in sleep.d wake.d; do
+    [[ -d "$CONFIG_DIR/$dir" ]] || fail "Missing hooks directory: $CONFIG_DIR/$dir"
+
+    for hook in "$CONFIG_DIR/$dir"/*; do
+        [[ -f "$hook" ]] || continue
+        [[ -x "$hook" ]] || fail "Hook not executable: $hook"
+        bash -n "$hook" || fail "Hook has syntax errors: $hook"
+    done
+done
+
 bash -n "$SLEEP_SCRIPT"
 bash -n "$WAKE_SCRIPT"
 ok "Sleep & wake scripts exist and are valid"
@@ -43,7 +53,9 @@ WAKE_ARG="$(plutil -extract ProgramArguments.4 raw -o - "$PLIST")"
 
 ok "Plist points at the correct sleep & wake scripts"
 
-if launchctl print "gui/$(id -u)" 2>/dev/null | grep -q "$AGENT_LABEL"; then
+# Query the service directly; piping launchctl output into grep -q races
+# with SIGPIPE under `set -o pipefail` and reports false negatives.
+if launchctl print "gui/$(id -u)/$AGENT_LABEL" >/dev/null 2>&1; then
     ok "LaunchAgent is loaded"
 else
     fail "LaunchAgent is not loaded: $AGENT_LABEL"

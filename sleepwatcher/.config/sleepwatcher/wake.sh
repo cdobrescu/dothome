@@ -6,19 +6,16 @@ set -u
 PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export PATH
 
-STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/sleepwatcher"
-CONNECTED_FILE="$STATE_DIR/connected-devices.txt"
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sleepwatcher"
+HOOKS_DIR="$CONFIG_DIR/wake.d"
 
-# Enable Bluetooth
-blueutil --power 1
+[[ -d "$HOOKS_DIR" ]] || exit 0
 
-[[ -f "$CONNECTED_FILE" ]] || exit 0
+# Run each hook in lexical order (00-, 01-, 02-, ...), one after another.
+status=0
+for hook in "$HOOKS_DIR"/*; do
+    [[ -f "$hook" && -x "$hook" ]] || continue
+    "$hook" || status=1
+done
 
-while read -r mac; do
-    [[ -n "$mac" ]] || continue
-
-    for _ in 1 2 3; do
-        blueutil --connect "$mac" && break
-        sleep 2
-    done
-done < "$CONNECTED_FILE"
+exit "$status"

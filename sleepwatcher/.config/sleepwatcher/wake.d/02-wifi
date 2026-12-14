@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -u
+
+# sleepwatcher runs scripts in a minimal launchd environment where
+# blueutil is not on the PATH. Pin the PATH explicitly.
+PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
+
+# Bring Wi-Fi up on wake and make sure it gets a fresh address.
+# If the interface does not come back on its own, toggle the radio
+# to force a full re-association and DHCP request.
+
+# Resolve the device behind the Wi-Fi service (en0 on most Macs,
+# but don't hard-code it).
+WIFI_SERVICE="Wi-Fi"
+WIFI_DEV="$(networksetup -listallhardwareports 2>/dev/null |
+    awk -F': ' '/Hardware Port: Wi-Fi/{getline; print $2; exit}')"
+WIFI_DEV="${WIFI_DEV:-en0}"
+
+have_ip() {
+    [[ -n "$(ipconfig getifaddr "$WIFI_DEV" 2>/dev/null)" ]]
+}
+
+wait_for_ip() {
+    local i
+    for i in 1 2 3 4 5 6 7 8 9 10; do
+        have_ip && return 0
+        sleep 1
+    done
+    return 1
+}
+
+networksetup -setairportpower "$WIFI_SERVICE" on 2>/dev/null || true
+
+if ! wait_for_ip; then
+    # The interface never got an address: toggle it to force
+    # a fresh association and DHCP request.
+    networksetup -setairportpower "$WIFI_SERVICE" off 2>/dev/null || true
+    sleep 2
+    networksetup -setairportpower "$WIFI_SERVICE" on 2>/dev/null || true
+
+    if ! wait_for_ip; then
+        echo "wake.d/02-wifi: WARNING: $WIFI_DEV has no IP address after toggle" >&2
+        exit 1
+    fi
+fi

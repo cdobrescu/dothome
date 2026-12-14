@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -u
+
+# sleepwatcher runs scripts in a minimal launchd environment where
+# blueutil is not on the PATH. Pin the PATH explicitly.
+PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
+
+# Turn Wi-Fi off on sleep. Paired with wake.d/02-wifi, which brings
+# it back up with a fresh association and DHCP lease.
+
+# Resolve the device behind the Wi-Fi service (en0 on most Macs,
+# but don't hard-code it).
+WIFI_SERVICE="Wi-Fi"
+WIFI_DEV="$(networksetup -listallhardwareports 2>/dev/null |
+    awk -F': ' '/Hardware Port: Wi-Fi/{getline; print $2; exit}')"
+WIFI_DEV="${WIFI_DEV:-en0}"
+
+networksetup -setairportpower "$WIFI_SERVICE" off 2>/dev/null || true
