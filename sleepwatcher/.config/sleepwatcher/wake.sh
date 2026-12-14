@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
+set -u
 
-set -euo pipefail
+# sleepwatcher runs scripts in a minimal launchd environment where
+# blueutil is not on the PATH. Pin the PATH explicitly.
+PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export PATH
 
 STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/sleepwatcher"
 CONNECTED_FILE="$STATE_DIR/connected-devices.txt"
@@ -9,9 +13,6 @@ CONNECTED_FILE="$STATE_DIR/connected-devices.txt"
 blueutil --power 1
 
 [[ -f "$CONNECTED_FILE" ]] || exit 0
-
-# Allow adapter to initialize
-sleep 5
 
 while read -r mac; do
     [[ -n "$mac" ]] || continue
