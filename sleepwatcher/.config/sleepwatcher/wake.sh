@@ -11,11 +11,33 @@ HOOKS_DIR="$CONFIG_DIR/wake.d"
 
 [[ -d "$HOOKS_DIR" ]] || exit 0
 
-# Run each hook in lexical order (00-, 01-, 02-, ...), one after another.
+# Hooks are grouped by their prefix (the part of the filename before the
+# first '-'): every hook in a group runs in parallel, and groups run one
+# after another in ascending order (00 before 01, ...).
+
+shopt -s nullglob
+
+groups=()
+while IFS= read -r prefix; do
+    [[ -n "$prefix" ]] && groups+=("$prefix")
+done < <(
+    for hook in "$HOOKS_DIR"/*; do
+        [[ -f "$hook" ]] || continue
+        printf '%s\n' "${hook##*/}"
+    done | cut -d- -f1 | sort -u
+)
+
 status=0
-for hook in "$HOOKS_DIR"/*; do
-    [[ -f "$hook" && -x "$hook" ]] || continue
-    "$hook" || status=1
+for group in ${groups[@]+"${groups[@]}"}; do
+    pids=()
+    for hook in "$HOOKS_DIR/$group"-* "$HOOKS_DIR/$group"; do
+        [[ -f "$hook" && -x "$hook" ]] || continue
+        "$hook" &
+        pids+=("$!")
+    done
+    for pid in ${pids[@]+"${pids[@]}"}; do
+        wait "$pid" || status=1
+    done
 done
 
 exit "$status"

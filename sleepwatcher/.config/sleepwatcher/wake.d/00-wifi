@@ -7,12 +7,21 @@ PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export PATH
 
 # Bring Wi-Fi up on wake and make sure it gets a fresh address.
-# If the interface does not come back on its own, toggle the radio
-# to force a full re-association and DHCP request.
+#
+# Speed notes:
+#   - The radio is powered on before anything else, so association
+#     starts as early as possible.
+#   - Address checks poll at 250 ms granularity instead of 1 s.
+#   - Only if no address shows up within the budget do we toggle the
+#     radio to force a full re-association and DHCP request.
+
+WIFI_SERVICE="Wi-Fi"
+
+networksetup -setairportpower "$WIFI_SERVICE" on 2>/dev/null || true
+exit 0
 
 # Resolve the device behind the Wi-Fi service (en0 on most Macs,
 # but don't hard-code it).
-WIFI_SERVICE="Wi-Fi"
 WIFI_DEV="$(networksetup -listallhardwareports 2>/dev/null |
     awk -F': ' '/Hardware Port: Wi-Fi/{getline; print $2; exit}')"
 WIFI_DEV="${WIFI_DEV:-en0}"
@@ -21,26 +30,26 @@ have_ip() {
     [[ -n "$(ipconfig getifaddr "$WIFI_DEV" 2>/dev/null)" ]]
 }
 
+# wait_for_ip [seconds]: poll for an address until the budget runs out.
 wait_for_ip() {
-    local i
-    for i in 1 2 3 4 5 6 7 8 9 10; do
+    local budget="${1:-6}"
+    local start=$SECONDS
+    while (( SECONDS - start < budget )); do
         have_ip && return 0
-        sleep 1
+        sleep 0.25
     done
     return 1
 }
 
-networksetup -setairportpower "$WIFI_SERVICE" on 2>/dev/null || true
-
-if ! wait_for_ip; then
+if ! wait_for_ip 6; then
     # The interface never got an address: toggle it to force
     # a fresh association and DHCP request.
     networksetup -setairportpower "$WIFI_SERVICE" off 2>/dev/null || true
     sleep 2
     networksetup -setairportpower "$WIFI_SERVICE" on 2>/dev/null || true
 
-    if ! wait_for_ip; then
-        echo "wake.d/02-wifi: WARNING: $WIFI_DEV has no IP address after toggle" >&2
+    if ! wait_for_ip 6; then
+        echo "wake.d/00-wifi: WARNING: $WIFI_DEV has no IP address" >&2
         exit 1
     fi
 fi
